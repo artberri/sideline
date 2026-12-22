@@ -75,6 +75,24 @@ Set them in `/config`, or under `pluginConfigs` → `sideline` → `options` in 
 | `sessionBox`         | `show`  | `hide` drops the SESSION box and puts the branch line back in CHANGES.                            |
 | `commandRows`        | `5`     | How many commands the COMMANDS box shows, 0 to 20; `0` hides it.                                  |
 
+### Which repository it shows
+
+The one the session's folder is in. If you open Claude Code one folder above your repo, sideline finds it there, as long
+as it's the only one. With several, or to show another, name it in the `SIDELINE_REPO` environment variable, as an
+absolute path, one under `~`, or one relative to the session's folder:
+
+```sh
+SIDELINE_REPO=my-app claude
+```
+
+To keep it for a folder, put it in that folder's `.claude/settings.local.json`:
+
+```json
+{ "env": { "SIDELINE_REPO": "my-app" } }
+```
+
+### Icons
+
 The file icons need [Nerd Fonts](https://www.nerdfonts.com) 3.0 or later; with an older one, or none, set `glyphs` to
 `plain`.
 
@@ -90,6 +108,7 @@ never approves, refuses or edits a tool call or a prompt, and adds nothing to wh
 | context and rate-limit readings                            | `session.measure`, `$.session.usage()`                                                                  |
 | the repo's status, diffs and recent commits                | read-only `git` (`status`, `diff`, `diff-tree`, `show`, `log`, `rev-parse`, with `--no-optional-locks`) |
 | untracked files' sizes and times, to count their lines     | `stat`                                                                                                  |
+| the session folder's subfolders, to find a repo in them    | `$.fs.list` and `stat`, only when that folder isn't in a repo                                           |
 | your OS and installed fonts, to choose its icons           | `uname -s`, `fc-list` or the macOS Fonts folders                                                        |
 
 It never writes a file, commits, stages or pushes, makes no network requests, calls no model and has no dependencies;
@@ -127,27 +146,31 @@ diff-tree -r --root --no-commit-id -m --first-parent --name-status -z <commit>  
 show --format= -m --first-parent <commit> -- <file>            # a file's diff in a commit
 ```
 
-`<folder>` is the session's working folder or its repo's root; `<file>` and `<untracked file>` are paths `git status`
-(or, in a commit, `diff-tree`) listed; `<commit>` is a hash `git log` listed. Nothing you or Claude type goes into a
-command.
+`<folder>` is the session's working folder, a repo directly inside it, the folder `SIDELINE_REPO` names, or the repo's
+root; `<file>` and `<untracked file>` are paths `git status` (or, in a commit, `diff-tree`) listed; `<commit>` is a hash
+`git log` listed. Apart from `SIDELINE_REPO`, nothing you or Claude type goes into a command.
 
 From the conversation it reads only what the table above lists: `turn.step` gives it the model and effort of each
 main request, never the messages, and `tool.call` gives it each tool call's name, input and outcome, which it draws in
 the pane (a shell command in `COMMANDS`, an edited file's shimmer in `CHANGES`). None of it goes into a command or
 leaves Claude Code.
 
-It reads two things from your disk besides `git`'s output, and neither goes into a command or leaves Claude Code:
+It reads these from your disk besides `git`'s output, and none of it leaves Claude Code. Only the path of a repo it finds
+goes into a command, as `<folder>`:
 
 - `$.fs.stat`: an untracked file's size and modification time, which only decide whether `git` counts that file's
   lines again; they're kept only for the session.
 - `$.fs.list`: the file names in the two macOS Fonts folders, once per session with `glyphs` on `auto`, checked for
   one containing `Nerd`. Only the answer, Nerd Font icons or plain ones, is kept; the names aren't.
+- `$.fs.list` and `$.fs.stat`: when the session's folder isn't in a repo and `SIDELINE_REPO` isn't set, the names in that
+  folder, and whether each subfolder has a `.git`. It looks again after a tool call or a turn until it finds a single
+  repo; only the repos' paths are kept, for the session.
 
 Everything these commands print is drawn in the pane and nowhere else.
 
-It reads no credential: no token, API key, login or key file. The only environment variable it reads is `HOME`, to
-find `$HOME/Library/Fonts`. The 5-hour and 7-day usage come from Claude Code itself through `$.session.usage()`; the
-mod never sees the account or the credential behind them.
+It reads no credential: no token, API key, login or key file. The only environment variables it reads are
+`SIDELINE_REPO`, and `HOME` to find `$HOME/Library/Fonts` and a `SIDELINE_REPO` under `~`. The 5-hour and 7-day usage
+come from Claude Code itself through `$.session.usage()`; the mod never sees the account or the credential behind them.
 
 ## Troubleshooting
 

@@ -20,6 +20,8 @@ import { readCommitDiff, readCommitFiles, readDiff, readSnapshot } from './git'
 import type { Git } from './git'
 import { USAGE_LABEL, USAGE_SEPARATOR, bar, barWidth, level, modelName, percentLabel, readings } from './meter'
 import { rowIcon } from './icons'
+import { namedFolder, noRepoLines, reposIn } from './repo'
+import type { Folders } from './repo'
 import { cutDiff, drawDiff, drawRows } from './rows'
 import type { RowSpec } from './rows'
 import { fitSubject, shortAge } from './commits'
@@ -127,6 +129,9 @@ const STATUS_COLOR: Record<FileStatus, Color> = {
 	conflicted: 'error',
 }
 
+// The repos found directly in the session's folder when it isn't in one itself. A single repo is kept while it stays one;
+// any other answer is looked up again after a tool call or a turn.
+let found: { cwd: string; repos: string[] } | null = null
 let refreshing: Promise<void> | null = null
 let isRefreshQueued = false
 // The last description a live group's line showed, for the moment the next call's input is still being written.
@@ -154,6 +159,26 @@ function gitFor($: EngineInterface): Git {
 				return await $.fs.stat(path)
 			} catch {
 				return null
+			}
+		},
+	}
+}
+
+function foldersFor($: EngineInterface): Folders {
+	return {
+		list: async (path) => {
+			try {
+				return await $.fs.list(path)
+			} catch {
+				return []
+			}
+		},
+		exists: async (path) => {
+			try {
+				await $.fs.stat(path)
+				return true
+			} catch {
+				return false
 			}
 		},
 	}
@@ -188,8 +213,46 @@ async function resolveRowDot($: EngineInterface): Promise<string> {
 	}
 }
 
+// The repo the pane shows: the one `SIDELINE_REPO` names, else the one the session's folder is in, else the only one
+// directly inside that folder.
+async function readRepo($: EngineInterface): Promise<Snapshot> {
+	const git = gitFor($)
+	const cwd = await $.session.cwd()
+	const named = (await $.env.get('SIDELINE_REPO'))?.trim()
+	if (named) {
+		const home = (await $.env.get('HOME')) ?? ''
+		const shown = await readSnapshot(git, namedFolder(named, cwd, home))
+		return shown.kind === 'repo' ? shown : { kind: 'none', problem: { kind: 'named', value: named } }
+	}
+	const [kept] = found?.cwd === cwd && found.repos.length === 1 ? found.repos : []
+	if (kept !== undefined) {
+		const shown = await readSnapshot(git, kept)
+		if (shown.kind === 'repo') return shown
+		found = null
+	}
+	const own = await readSnapshot(git, cwd)
+	if (own.kind === 'repo') {
+		found = null
+		return own
+	}
+	const repos = found?.cwd === cwd ? found.repos : await reposIn(foldersFor($), cwd)
+	found = { cwd, repos }
+	const [only] = repos
+	if (only === undefined) return own
+	if (repos.length > 1) return { kind: 'none', problem: { kind: 'several' } }
+	const shown = await readSnapshot(git, only)
+	// A `.git` git doesn't take for a repo.
+	if (shown.kind !== 'repo') found = { cwd, repos: [] }
+	return shown
+}
+
+// Has the next read look for a repo again, unless one was found: a tool call or a turn may have cloned or made one.
+function lookAgain(): void {
+	if (found?.repos.length !== 1) found = null
+}
+
 async function readAndStore($: EngineInterface): Promise<void> {
-	const fresh = await readSnapshot(gitFor($), await $.session.cwd())
+	const fresh = await readRepo($)
 	const current = await read($, snapshot)
 	if (JSON.stringify(current) !== JSON.stringify(fresh)) await update($, snapshot, () => fresh)
 	await readSelectedDiff($, fresh)
@@ -550,6 +613,7 @@ async function noteCallEnd(
 	if (noted?.kind === 'edit') {
 		if (isFailed) await update($, edits, (list) => list.filter((one) => one.id !== noted.edit.id))
 		else await finishEdit($, noted.edit.id, noted.startedAt)
+		lookAgain()
 		void refresh($)
 		return
 	}
@@ -571,7 +635,10 @@ async function noteCallEnd(
 			await finishEdit($, edit.id, startedAt)
 		}
 	}
-	if (REFRESH_AFTER.has(String(call.tool))) void refresh($)
+	if (REFRESH_AFTER.has(String(call.tool))) {
+		lookAgain()
+		void refresh($)
+	}
 }
 
 export const register: Register = (on, options) => {
@@ -666,6 +733,7 @@ export const register: Register = (on, options) => {
 
 	on('turn.complete', async ($, e, next) => {
 		if (e.agentId !== undefined) return next(e)
+		lookAgain()
 		return next(e).finally(() => update($, turn, () => 'idle'))
 	})
 
@@ -908,12 +976,21 @@ export const register: Register = (on, options) => {
 					{log}
 				</Box>,
 			)
-		// Outside a repo `CHANGES` has one line to say so, and the commands box takes every row left; with no commands box,
-		// `CHANGES` keeps them.
+		// With no repo to show, `CHANGES` has a line or two to say why, and the commands box takes every row left; with no
+		// commands box, `CHANGES` keeps them.
 		if (shown.kind === 'none') {
-			const notRepo = <Text dimColor>Not a git repository</Text>
-			// The title, the session box, `CHANGES` (one line and its border) and the commands box's own border.
-			const taken = 1 + (isShowingSession ? SESSION_ROWS : 0) + 3 + 2
+			const lines = noRepoLines(shown.problem)
+			const notRepo = (
+				<Box flexDirection="column">
+					{lines.map((line) => (
+						<Text key={line} dimColor wrap="truncate-middle">
+							{line}
+						</Text>
+					))}
+				</Box>
+			)
+			// The title, the session box, `CHANGES` (its lines and border) and the commands box's own border.
+			const taken = 1 + (isShowingSession ? SESSION_ROWS : 0) + lines.length + 2 + 2
 			const rowsLeft = Math.max(1, e.props.scroll.bodyRows - taken)
 			return fill(
 				<Box flexDirection="column" flexGrow={1}>
@@ -922,7 +999,13 @@ export const register: Register = (on, options) => {
 					{commandLines > 0
 						? titled(
 								elements,
-								{ name: 'CHANGES', color: CHANGES_COLOR, key: 'changes', rows: 1, background },
+								{
+									name: 'CHANGES',
+									color: CHANGES_COLOR,
+									key: 'changes',
+									rows: lines.length,
+									background,
+								},
 								notRepo,
 							)
 						: changes(notRepo)}

@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Opened one folder above a git repo, sideline finds the repo and shows it. With several repos there, it asks you to
+  name one in the new `SIDELINE_REPO` environment variable, which can also point it at any other repo.
+
 ## [0.2.0] - 2026-11-09
 
 ### Added

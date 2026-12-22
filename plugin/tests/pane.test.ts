@@ -24,6 +24,13 @@ type World = {
 	commitNumstat?: string
 	commitNames?: string
 	commitDiffs?: Record<string, string>
+	// Where git finds a repo, when only there: elsewhere `git status` fails.
+	repos?: string[]
+	// The subfolders of the session's folder, and the environment beside HOME.
+	folders?: string[]
+	env?: Record<string, string>
+	// How many times the session's folder was listed.
+	listed?: { count: number }
 }
 
 const PANE = {
@@ -84,10 +91,12 @@ function world(on: On, w: World, opens: string[]) {
 	}))
 	on('process.run', (_, e) => {
 		const argv = [...e.argv]
+		const folder = argv[argv.indexOf('-C') + 1] ?? ''
 		if (argv[0] === 'fc-list') return done(0, w.hasNerdFont ? '/fonts/HackNerdFont-Regular.ttf\n' : '')
-		if (argv.includes('status')) return w.status === undefined ? done(128) : done(0, w.status)
+		if (argv.includes('status'))
+			return w.status === undefined || (w.repos && !w.repos.includes(folder)) ? done(128) : done(0, w.status)
 		if (argv.includes('refs/stash')) return done(w.hasStash ? 0 : 1)
-		if (argv.includes('--show-toplevel')) return done(0, '/repo\n')
+		if (argv.includes('--show-toplevel')) return done(0, `${w.repos ? folder : '/repo'}\n`)
 		w.ran?.push(argv)
 		if (argv.includes('log')) return done(w.logExit ?? 0, w.log ?? '')
 		if (argv.includes('diff-tree'))
@@ -98,10 +107,19 @@ function world(on: On, w: World, opens: string[]) {
 		if (argv.includes('diff')) return done(0, w.numstat ?? '')
 		return done(0)
 	})
-	on('env.get', () => ({ value: '/home/someone' }))
-	on('fs.list', () => ({
-		value: (w.fontFiles ?? []).map((name) => ({ name, kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false })),
-	}))
+	on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/home/someone' : w.env?.[e.name] }))
+	on('fs.list', (_, e) => {
+		const isSessionFolder = e.path === '/repo'
+		if (isSessionFolder && w.listed) w.listed.count++
+		const kind = isSessionFolder ? ('dir' as const) : ('file' as const)
+		const names = (isSessionFolder ? w.folders : w.fontFiles) ?? []
+		return { value: names.map((name) => ({ name, kind, size: 0, mtimeMs: 0, isLink: false })) }
+	})
+	if (w.repos)
+		on('fs.stat', (_, e) => {
+			if (!w.repos?.some((repo) => e.path === `${repo}/.git`)) throw new Error('ENOENT')
+			return { value: { kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false } }
+		})
 	on('tool.call', () => (w.tool?.() ?? { result: {} }) as { result: Record<string, never> })
 	on('turn.start', (_, e) => ({ turnId: e.turnId }))
 	on('turn.complete', () => ({ text: '' }))
@@ -1459,4 +1477,68 @@ test('/sideline closes an open pane even when the engine does not list it', asyn
 	await $.command.run(sideline())
 	await $.command.run(sideline())
 	expect(opens).toEqual(['sideline', 'close:sideline', 'sideline', 'close:sideline'])
+})
+
+const start = { cwd: '/repo', surface: 'terminal', isInteractive: true } as const
+
+test('from the folder above, the only repo in it is shown, and found once', async ($, on) => {
+	const listed = { count: 0 }
+	const clock = world(on, { status: STATUS, repos: ['/repo/app'], folders: ['docs', 'app'], listed }, [])
+	await $.session.start(start)
+	const text = await drawn($, 'terminal')
+	expect(text).toContain('⎇ main')
+	expect(text).toContain('modified.ts')
+	await $.tool.call({ tool: 'Bash', command: 'ls' })
+	await clock.advance(10_000)
+	expect(listed.count).toBe(1)
+})
+
+test('a session folder in a repo is shown as it is, without looking inside it', async ($, on) => {
+	const listed = { count: 0 }
+	world(on, { status: STATUS, repos: ['/repo', '/repo/app'], folders: ['app'], listed }, [])
+	await $.session.start(start)
+	expect(await drawn($, 'terminal')).toContain('⎇ main')
+	expect(listed.count).toBe(0)
+})
+
+test('with several repos in the folder, the pane asks for SIDELINE_REPO', async ($, on) => {
+	world(on, { status: STATUS, repos: ['/repo/app', '/repo/api'], folders: ['app', 'api'] }, [])
+	await $.session.start(start)
+	const text = await drawn($, 'terminal')
+	expect(text).toContain('Several git repositories here:')
+	expect(text).toContain('set SIDELINE_REPO to one of them')
+	expect(text).not.toContain('⎇ main')
+})
+
+test('a repo cloned during the session shows after the tool call, not by polling', async ($, on) => {
+	const listed = { count: 0 }
+	const w: World = { status: STATUS, repos: [], folders: ['app'], listed }
+	const clock = world(on, w, [])
+	await $.session.start(start)
+	await clock.advance(10_000)
+	expect(listed.count).toBe(1)
+	expect(await drawn($, 'terminal')).toContain('Not a git repository')
+	w.repos?.push('/repo/app')
+	await $.tool.call({ tool: 'Bash', command: 'git clone app' })
+	await clock.settle()
+	expect(await drawn($, 'terminal')).toContain('⎇ main')
+})
+
+for (const value of ['api', '/repo/api'])
+	test(`SIDELINE_REPO=${value} picks one of several repos`, async ($, on) => {
+		const listed = { count: 0 }
+		const repos = ['/repo/app', '/repo/api']
+		world(on, { status: STATUS, repos, folders: ['app', 'api'], env: { SIDELINE_REPO: value }, listed }, [])
+		await $.session.start(start)
+		expect(await drawn($, 'terminal')).toContain('⎇ main')
+		expect(listed.count).toBe(0)
+	})
+
+test('a SIDELINE_REPO that is no repo is named, and no other repo is shown', async ($, on) => {
+	world(on, { status: STATUS, repos: ['/repo'], env: { SIDELINE_REPO: 'gone' } }, [])
+	await $.session.start(start)
+	const text = await drawn($, 'terminal')
+	expect(text).toContain('SIDELINE_REPO is not a git repo:')
+	expect(text).toContain('"gone"')
+	expect(text).not.toContain('⎇ main')
 })

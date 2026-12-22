@@ -24,9 +24,13 @@ export type Commit = { sha: string; subject: string; time: number }
 // A commit opened in the changes box: the files it changed, shown as the tree in place of the working changes.
 export type CommitView = { sha: string; subject: string; files: ChangedFile[] }
 
+// Why no repo is shown, when it isn't just that there is none: `SIDELINE_REPO` names a folder that isn't in one, or the
+// session's folder holds several.
+export type RepoProblem = { kind: 'named'; value: string } | { kind: 'several' }
+
 export type Snapshot =
 	| { kind: 'loading' }
-	| { kind: 'none' }
+	| { kind: 'none'; problem?: RepoProblem }
 	| {
 			kind: 'repo'
 			root: string

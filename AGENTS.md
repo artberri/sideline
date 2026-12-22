@@ -16,7 +16,8 @@ folds into its `+N -N`, and finished "Ran 1 shell command" lines go (ctrl+o show
 [claude-flightdeck](https://github.com/scasella/claude-flightdeck).
 
 Options (`userConfig` in `plugin.json`, under `pluginConfigs` → `sideline` in settings): `glyphs`, `background`,
-`transcriptDiffs`, `transcriptCommands`, `sessionBox`, `commandRows`. Transcript errors name `sideline`.
+`transcriptDiffs`, `transcriptCommands`, `sessionBox`, `commandRows`. Transcript errors name `sideline`. The repo is
+`SIDELINE_REPO`'s, else the session folder's, else the only one directly inside that folder.
 
 Contributor-facing setup, style and pull requests are in [CONTRIBUTING.md](CONTRIBUTING.md); this file is the brief for
 an agent working in the repo.
@@ -30,8 +31,9 @@ plugin/.claude-plugin/types/        typings Claude Code generates on every load 
 plugin/.claude-plugin/icon.png      the directory listing's icon, rendered from assets/icon.svg
 plugin/hooks/hooks.json             lists the hooks module
 plugin/hooks/register.tsx           export const register: Register: the hooks, every engine call, the pane render
-plugin/hooks/*.ts(x)                pure helpers: git (parsers, readers over a Git), tree, rows (the Client), window
-                                    (rows, scroll), commands, commits, meter (session box), summary, symbols, icons
+plugin/hooks/*.ts(x)                pure helpers: git (parsers, readers over a Git), repo (which repo to show), tree, rows
+                                    (the Client), window (rows, scroll), commands, commits, meter (session box), summary,
+                                    symbols, icons
 plugin/types/index.d.ts             $.state contract
 plugin/tests/*.test.ts(x)           claude plugin test suites
 plugin/README.md                    the user README; README.md at the root is a symlink to it
