@@ -25,10 +25,10 @@ an agent working in the repo.
 ## Layout
 
 ```
-plugin/                             the mod: the only folder users install (a git-subdir source) and the directory reads
+plugin/                             the mod: the only folder users install (a git-subdir source)
 plugin/.claude-plugin/plugin.json   manifest: name, version, userConfig options, types contract
 plugin/.claude-plugin/types/        typings Claude Code generates on every load (gitignored)
-plugin/.claude-plugin/icon.png      the directory listing's icon, rendered from assets/icon.svg
+plugin/.claude-plugin/icon.png      the plugin's icon, rendered from assets/icon.svg
 plugin/hooks/hooks.json             lists the hooks module
 plugin/hooks/register.tsx           export const register: Register: the hooks, every engine call, the pane render
 plugin/hooks/*.ts(x)                pure helpers: git (parsers, readers over a Git), repo (which repo to show), tree, rows
@@ -108,8 +108,8 @@ the pinned Claude Code build and the latest one; only the pinned one has to pass
 
 ## Conventions
 
-- Only what the installed mod needs goes in `plugin/`: every file there reaches each user and is scanned by the
-  plugin directory. Tooling, plans, the demo and contributor docs stay at the root.
+- Only what the installed mod needs goes in `plugin/`: every file there reaches each user. Tooling,
+  plans, the demo and contributor docs stay at the root.
 - TypeScript, strictly typed, no `any`. Small modules under `plugin/hooks/` with pure helpers exported so tests can
   reach them.
 - Tabs for indentation, including JSON.
