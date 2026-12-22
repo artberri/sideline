@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - Opened one folder above a git repo, sideline finds the repo and shows it. With several repos there, it asks you to
@@ -50,6 +52,7 @@ The first release.
 - It opens by itself in the terminal and in Claude Code Desktop; VS Code and the mobile app aren't supported yet.
 - Options: `glyphs`, `background`, `transcriptDiffs`, `transcriptCommands`, `sessionBox`, `commandRows`.
 
-[Unreleased]: https://github.com/artberri/sideline/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/artberri/sideline/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/artberri/sideline/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/artberri/sideline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/artberri/sideline/releases/tag/v0.1.0
