@@ -64,7 +64,7 @@ export type TurnState = 'idle' | 'working' | 'waiting'
 
 // What the session box shows, each null until Claude Code has reported it: the main loop's model id and effort, the
 // context used and the 5-hour and 7-day usage, in percent.
-export type SessionInfo = {
+export type SessionReadings = {
 	model: string | null
 	effort: string | null
 	context: number | null
@@ -93,7 +93,7 @@ declare module 'claude-code' {
 			isPaneClosed: boolean
 			// The mod opened the pane and nobody has closed it since.
 			isPaneOpen: boolean
-			session: SessionInfo
+			session: SessionReadings
 			turn: TurnState
 		}
 	}

@@ -11,7 +11,7 @@ import type {
 	FileStatus,
 	Glyphs,
 	LoggedCommand,
-	SessionInfo,
+	SessionReadings,
 	Snapshot,
 	TurnState,
 } from '../types'
@@ -110,7 +110,7 @@ const session = atom(
 		context: null,
 		fiveHour: null,
 		sevenDay: null,
-	} as SessionInfo,
+	} as SessionReadings,
 )
 // The commit opened in the changes box from the recent commits list, or null for the working changes.
 const isPaneClosed = atom({ plugin: 'sideline', key: 'isPaneClosed' } as const, false)
